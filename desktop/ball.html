@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Zak Daily 悬浮球</title>
+    <link href="ball.css" rel="stylesheet">
+  </head>
+  <body>
+    <button type="button" aria-label="显示或隐藏日程清单" title="显示或隐藏日程清单 · 拖动可移动">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <circle class="track" cx="32" cy="32" r="27"></circle>
+        <circle class="progress" cx="32" cy="32" r="27" pathLength="100" transform="rotate(-90 32 32)" stroke-dasharray="0 100"></circle>
+        <path d="M19.5 32.4 28 40.5 44.5 23"></path>
+      </svg>
+      <span hidden aria-hidden="true"></span>
+    </button>
+  </body>
+</html>
