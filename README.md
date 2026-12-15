@@ -4,6 +4,18 @@
 
 [下载 v1.0.0](https://gitee.com/EasonZYC/zak-daily/releases/tag/v1.0.0)
 
+## 界面预览
+
+桌面版将月历、待办和统计并排显示。下面的示例日程有 7 项待办，已完成 3 项。
+
+![桌面版月历、今日待办、完成率和近七天统计](docs/screenshots/desktop.png)
+
+在手机上，点击底部的「待办」「月历」或「统计」切换视图。
+
+| 今日待办 | 月历与清单 | 完成统计 |
+| :---: | :---: | :---: |
+| ![手机待办列表](docs/screenshots/tasks.png) | ![手机月历与清单分类](docs/screenshots/calendar.png) | ![手机完成率与七天统计](docs/screenshots/stats.png) |
+
 ## 选择版本
 
 | 平台 | 使用方式 |
