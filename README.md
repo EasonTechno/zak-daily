@@ -12,10 +12,12 @@
 
 | 设备 | 发行附件 | 启动方式 |
 | --- | --- | --- |
-| Windows 10 / 11，x64 | Zak-Daily-2.0.0-Windows-x64.zip | 解压后运行 Zak Daily.exe |
-| Mac，Apple 芯片 | Zak-Daily-2.0.0-macOS-arm64.zip | 解压后将 Zak Daily.app 移入「应用程序」 |
-| Mac，Intel | Zak-Daily-2.0.0-macOS-x64.zip | 解压后将 Zak Daily.app 移入「应用程序」 |
-| Android 8.0 以上，ARM64 | Zak-Daily-2.0.0-android-test.apk | 导出旧数据后安装，沿用 1.1.0 的测试证书 |
+| Windows 10 / 11，x64 | [Zak-Daily-2.0.0-Windows-x64.7z.001](https://gitee.com/EasonZYC/zak-daily/releases/download/v2.0.0/Zak-Daily-2.0.0-Windows-x64.7z.001) 和 [Zak-Daily-2.0.0-Windows-x64.7z.002](https://gitee.com/EasonZYC/zak-daily/releases/download/v2.0.0/Zak-Daily-2.0.0-Windows-x64.7z.002) | 两个分卷放在同一目录，用 7-Zip 打开 .001，解压后运行 Zak Daily.exe |
+| Mac，Apple 芯片 | [Zak-Daily-2.0.0-macOS-arm64.zip](https://gitee.com/EasonZYC/zak-daily/releases/download/v2.0.0/Zak-Daily-2.0.0-macOS-arm64.zip) | 解压后将 Zak Daily.app 移入「应用程序」 |
+| Mac，Intel | [Zak-Daily-2.0.0-macOS-x64.zip](https://gitee.com/EasonZYC/zak-daily/releases/download/v2.0.0/Zak-Daily-2.0.0-macOS-x64.zip) | 解压后将 Zak Daily.app 移入「应用程序」 |
+| Android 8.0 以上，ARM64 | [Zak-Daily-2.0.0-android-test.apk](https://gitee.com/EasonZYC/zak-daily/releases/download/v2.0.0/Zak-Daily-2.0.0-android-test.apk) | 导出旧数据后安装，沿用 1.1.0 的测试证书 |
+
+Windows 下载需要同时保存两个分卷，保留原文件名。若下载工具自动修改了后缀，请先恢复为表格中的文件名。
 
 Mac 构建目标为 macOS 11.0 以上，使用临时签名，未获 Apple 公证。Windows 包未签名。系统可能提示无法验证开发者或阻止启动。建议核对发行页 SHA-256，只使用可信来源。Android 为测试签名版，尚无 iOS 原生安装包。桌面图形界面依赖可用的 OpenGL 驱动和系统中文字体，网络功能使用系统自带的 curl。
 
@@ -64,6 +66,12 @@ Mac 构建目标为 macOS 11.0 以上，使用临时签名，未获 Apple 公证
 
 各设备按记录比较版本。不同记录的更改可以合并，同一条待办发生并行修改时会保留带「冲突副本」的版本。请核对两份内容，再处理重复项。远端文件在写入前变化会触发保护，此时请重新同步。连接中断或校验失败后，请保留本机数据，核对状态后重试。
 
+### 验证两台设备已连通
+
+1. 电脑上新增「测试同步」，手动同步一次。手机上同步后应能找到同一条待办。
+2. 在手机上勾选完成，再依次同步手机和电脑。电脑端应能看到完成标记。
+3. 如果只在一端出现，核对文件地址和自动同步开关。Android 要保持应用在前台。如果提示远端内容已改变，重新同步让客户端读取最新版本。请勿用恢复备份的方式尝试合并。
+
 ### 通过加密文件互传
 
 无需配置服务器。在第一台设备填写两次独立加密口令，导出加密备份文件，通过可信方式传到另一台设备。桌面端先在「同步与设置」填写口令，再将文件拖入窗口。Android 从「更多工具」导入。确认合并后，接收端已有内容会保留。之后的更改需要再次传递文件，或启用 WebDAV。
@@ -98,5 +106,7 @@ cargo build --locked --release --features desktop --bin zak-daily
 在仓库根目录运行 `bash native/packaging/mac.sh arm64` 或 `bash native/packaging/mac.sh x64` 可生成 Mac 压缩包。Android 使用 JDK 17、Android SDK 35 和 NDK，见 [Android 构建与数据迁移](mobile/README.md)。
 
 `native/src/lib.rs` 提供两端共用的数据验证和事务逻辑，`sync.rs` 负责加密和版本合并，`assistant.rs` 负责本地解析和模型结果校验。桌面由 `main.rs` 启动，Android 代码位于 `mobile/app`。1.x 历史实现保留在 [v1.1.0 标签](https://gitee.com/EasonZYC/zak-daily/tree/v1.1.0)。
+
+在 `native` 目录运行 `cargo test --locked --test offline_sync` 可以复现 3,000 条待办的三端离线合并测试。它对比六种合并次序，检查 600 项完成记录、三项新增、同一事项的两份并发修改和加密文件往返结果。
 
 本文截图由桌面客户端使用示例数据离屏渲染。可在 `native` 目录运行 `cargo test --locked --features desktop --bin zak-daily gallery::gallery -- --ignored --exact` 重新生成。这些测试覆盖本地逻辑、界面交互、跨设备合并与模拟网络响应，实际设备上的快捷键、提醒、系统签名提示和第三方服务兼容性仍需实机检验。
