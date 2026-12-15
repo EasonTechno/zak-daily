@@ -1,9 +1,11 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, session, Tray } = require('electron');
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, session, Tray } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { fileURLToPath } = require('node:url');
+const { aiChat } = require('./chat.cjs');
+const { createReminders } = require('./reminders.cjs');
 
 const mac = process.platform === 'darwin';
 const web = path.resolve(__dirname, '../web');
@@ -12,11 +14,18 @@ const ballPage = path.join(__dirname, 'ball.html');
 const ballStyle = path.join(__dirname, 'ball.css');
 const ballSize = 80;
 const shortcut = mac ? 'Cmd+Shift+Space' : 'Ctrl+Shift+Space';
+const captureShortcut = mac ? 'Cmd+Shift+A' : 'Ctrl+Shift+A';
 const title = 'Zak Daily 日程清单';
 
 let mainWindow, ballWindow, tray, prefsPath, gesture;
 let quitting = false;
 let registered = false;
+let captureRegistered = false;
+let chatPending = false;
+let reminderPrompted = false;
+let balloonTask;
+const activeNotices = new Set();
+const reminders = createReminders(showReminder);
 let ballEnabled = true;
 let position;
 let counts = { done: 0, total: 0 };
@@ -46,7 +55,7 @@ function savePreferences() {
 }
 
 function settings() {
-  return { ball: ballEnabled, shortcut, registered };
+  return { ball: ballEnabled, shortcut, registered, captureShortcut, captureRegistered };
 }
 
 // This session only needs the bundled UI, in-memory exports and embedded images.
@@ -73,7 +82,7 @@ function secureSession() {
   });
   local.on('will-download', (event, item, contents) => {
     if (contents !== mainWindow?.webContents || !item.getURL().startsWith('blob:') ||
-        !item.getFilename().toLowerCase().endsWith('.json')) {
+        !/\.(json|ics)$/i.test(item.getFilename())) {
       event.preventDefault();
     }
   });
@@ -111,6 +120,53 @@ function showMain() {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+}
+
+function openAction(taskId) {
+  if (quitting || !mainWindow || mainWindow.isDestroyed()) return;
+  showMain();
+  const contents = mainWindow.webContents;
+  const send = () => {
+    if (quitting || contents.isDestroyed()) return;
+    if (taskId) contents.send('zak:reminder-click', taskId);
+    else contents.send('zak:capture');
+  };
+  if (contents.isLoadingMainFrame()) contents.once('did-finish-load', send);
+  else send();
+}
+
+function showReminder({ id, title }) {
+  const options = { title: 'Zak Daily · 待办提醒', body: title };
+  function fallback() {
+    // Portable Windows builds may have no Start menu shortcut for toast delivery.
+    if (process.platform !== 'win32' || !tray || quitting) return false;
+    try {
+      balloonTask = id;
+      tray.displayBalloon({ title: options.title, content: title });
+      return true;
+    } catch { return false; }
+  }
+  if (quitting) return false;
+  try {
+    const notice = new Notification(options);
+    // Some platforms don't emit close. Bound the references kept for clicks.
+    if (activeNotices.size >= 64) activeNotices.delete(activeNotices.values().next().value);
+    activeNotices.add(notice);
+    notice.once('click', () => {
+      activeNotices.delete(notice);
+      if (id) openAction(id);
+      else showMain();
+    });
+    notice.once('close', event => {
+      if (event?.reason !== 'timedOut') activeNotices.delete(notice);
+    });
+    notice.once('failed', () => {
+      activeNotices.delete(notice);
+      fallback();
+    });
+    notice.show();
+    return true;
+  } catch { return fallback(); }
 }
 
 function toggleMain() {
@@ -213,6 +269,26 @@ function setBall(enabled) {
 }
 
 function installIpc() {
+  ipcMain.handle('zak:ai-chat', async (event, input) => {
+    if (!trusted(event, mainWindow, index)) throw new Error('无效窗口');
+    if (chatPending) throw new Error('请等待当前请求完成');
+    chatPending = true;
+    try { return await aiChat(input); }
+    finally { chatPending = false; }
+  });
+  ipcMain.handle('zak:request-reminders', event => {
+    if (!trusted(event, mainWindow, index)) return false;
+    // Showing the first notification lets the OS prompt while the user is
+    // enabling reminders. isSupported() cannot guarantee system permission.
+    if (!Notification.isSupported()) return false;
+    if (!reminderPrompted) reminderPrompted = showReminder({ title: '已开启提醒，请保持 Zak Daily 运行' });
+    return reminderPrompted;
+  });
+  ipcMain.handle('zak:set-reminders', (event, items) => {
+    if (!trusted(event, mainWindow, index)) return false;
+    if (items?.length && !Notification.isSupported()) return false;
+    return reminders.replace(items);
+  });
   ipcMain.handle('zak:settings', event => {
     if (!trusted(event, mainWindow, index)) throw new Error('无效窗口');
     return settings();
@@ -236,6 +312,7 @@ function installIpc() {
 function desktopMenu() {
   return Menu.buildFromTemplate([
     { label: '打开日程清单', click: showMain },
+    { label: '快速记录', click: () => openAction() },
     { label: '显示桌面悬浮球', type: 'checkbox', checked: ballEnabled, click: item => setBall(item.checked) },
     { type: 'separator' },
     { label: '退出 Zak Daily', click: () => app.quit() }
@@ -271,6 +348,10 @@ function installMenus() {
     tray = new Tray(trayIcon);
     tray.setContextMenu(desktopMenu());
     tray.setToolTip(title);
+    if (process.platform === 'win32') tray.on('balloon-click', () => {
+      if (balloonTask) openAction(balloonTask);
+      else showMain();
+    });
     if (!mac) tray.on('click', showMain);
   } catch (error) {
     console.warn('无法创建托盘图标', error);
@@ -302,6 +383,10 @@ async function start() {
   } catch (error) {
     console.warn('无法注册快捷键', error);
   }
+  try {
+    captureRegistered = globalShortcut.register('CommandOrControl+Shift+A', () => openAction());
+  } catch { console.warn('无法注册快速记录快捷键'); }
+  powerMonitor.on('resume', reminders.check);
   for (const change of ['display-removed', 'display-added', 'display-metrics-changed']) {
     screen.on(change, restoreBall);
   }
@@ -314,11 +399,15 @@ async function start() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  if (process.platform === 'win32') app.setAppUserModelId('com.zakdaily.desktop');
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.zakdaily.desktop');
+    app.setToastActivatorCLSID('{17ACAB7B-E222-4BAF-9FC3-77BB2C35FB9A}');
+  }
   app.on('second-instance', showMain);
   app.on('activate', showMain);
   app.on('before-quit', () => {
     quitting = true;
+    reminders.replace([]);
     if (app.isReady()) session.defaultSession.flushStorageData();
   });
   app.on('will-quit', () => globalShortcut.unregisterAll());

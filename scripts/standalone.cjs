@@ -10,7 +10,8 @@ const html = load('index.html').toString()
   .replaceAll('icon-192.png',embed('icon-192.png','image/png'))
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+load('style.css').toString()
       .replace('valley.svg',embed('valley.svg','image/svg+xml'))+'</style>')
-  .replace(/<script src="(model|app)\.js"><\/script>/g,(_tag,name)=>'<script>'+load(name+'.js')+'</script>');
+  .replace(/<link rel="stylesheet" href="([a-z]+\.css)">/g,(_tag,name)=>'<style>'+load(name)+'</style>')
+  .replace(/<script src="([a-z]+)\.js"><\/script>/g,(_tag,name)=>'<script>'+load(name+'.js')+'</script>');
 const dist = path.join(__dirname,'..','dist');
 fs.mkdirSync(dist,{recursive:true});
 const output = path.join(dist,'Zak-Daily-'+version+'.html');

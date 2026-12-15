@@ -11,10 +11,14 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="plus.css">
+<link rel="stylesheet" href="assistant.css">
+<link rel="stylesheet" href="focus.css">
 </head>
 <body data-page="tasks">
 <header><div class="wrap head">
   <button class="brand" data-action="today" title="回到今天"><img src="icon-192.png" width="34" height="34" alt="">Zak Daily</button>
+  <div id="tools"></div>
   <button class="search" data-action="search" aria-label="搜索待办"><i data-icon="search"></i><span>搜索待办</span><kbd id="key">Ctrl K</kbd></button>
   <button class="icon-btn" data-action="settings" aria-label="设置" title="设置"><i data-icon="settings"></i></button>
 </div></header>
@@ -22,6 +26,7 @@
   <div id="warning" role="alert" hidden></div>
   <section id="banner" aria-label="当日进度"></section>
   <div id="week"></div>
+  <section id="board" class="card" hidden aria-label="周计划"></section>
   <div class="layout">
     <aside id="left">
       <section class="card" id="calendar" aria-label="月历"></section>
@@ -39,6 +44,10 @@
 <div id="toast" role="status" hidden></div>
 <input id="upload" type="file" accept="application/json,.json" hidden>
 <script src="model.js"></script>
+<script src="planner.js"></script>
+<script src="smart.js"></script>
+<script src="assistant.js"></script>
+<script src="focus.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

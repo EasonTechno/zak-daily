@@ -69,7 +69,7 @@ final class LocalWebClient extends WebViewClient {
                     Collections.singletonMap("Content-Security-Policy",
                             "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
                             "frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; " +
-                            "worker-src 'none'"), file);
+                            "worker-src 'none'; connect-src 'none'"), file);
         } catch (IOException e) {
             return missing();
         }

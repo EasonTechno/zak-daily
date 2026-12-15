@@ -1,7 +1,7 @@
 {
   "name": "zak-daily",
   "productName": "Zak Daily",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zak Daily desktop app",
   "private": true,
   "main": "desktop/main.cjs",
@@ -13,7 +13,7 @@
     "package": "node scripts/package.mjs",
     "package:win": "node scripts/package.mjs win",
     "package:mac": "node scripts/package.mjs mac",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test tests/*.test.mjs desktop/tests/*.test.cjs",
     "standalone": "node scripts/standalone.cjs"
   },
   "devDependencies": {

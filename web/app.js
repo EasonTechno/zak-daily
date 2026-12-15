@@ -5,6 +5,10 @@ const desktop = window.zakDesktop;
 const mac = desktop?.platform==='darwin' || /Mac/.test(navigator.platform);
 const texts = ['一','二','三','四','五','六','日'];
 const actions = {
+  timer:'M21 14a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 2h4M12 2v3M12 14l3-4M18 7l2-2',
+  spark:'M10 4Q9 12 2 13q7 1 8 9 1-8 8-9-7-1-8-9ZM18 2v6M15 5h6',
+  repeat:'M4 12V9q0-3 3-3h13l-3-3m3 3-3 3m3 3v3q0 3-3 3H4l3 3m-3-3 3-3',
+  bell:'M5 16h14l-1.5-3V9a5.5 5.5 0 1 0-11 0v4zM10 20h4M12 2v1',
   search:'M20 20l-4.8-4.8 M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0',
   settings:'M9.4 4 10 2h4l.6 2 2 .9 2-.9 2.4 3.6-1.5 1.7.5 2.5 1.6 1.2-1.3 4-2.3.1-1.7 1.6.1 2.1-4.4 1.1-1.1-2-2.3-.6-2 1-3-3.3.9-2.1-.6-2.3L2 11.4l1-4.1 2.5-.1 1.4-1.6L7 4.2z M15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0',
   left:'M15 6l-6 6 6 6',right:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',
@@ -60,6 +64,7 @@ function toast(message, back) {
   toastTimer=setTimeout(()=>{ t.hidden=true; undo=null; },back?6500:2800);
 }
 function navigate(p) {
+  showBoard=false;
   page=p;
   document.body.dataset.page=p;
   window.scrollTo(0,0);
@@ -72,6 +77,7 @@ function go(date) {
 }
 function render() {
   if (!state.categories.some(c=>c.id===cat)) cat='';
+  clashes=P.conflicts(state.tasks);
   const byDay=new Map();
   for(const t of state.tasks) {
     if (!byDay.has(t.date)) byDay.set(t.date,[]);
@@ -128,6 +134,7 @@ function render() {
     <div class="chart">${series.map(({total,done},i)=>`<button title="${short(days[i])} 完成 ${done} / ${total}" data-action="date" data-value="${days[i]}" aria-label="${days[i]} 完成 ${done} / ${total}"><span style="height:${Math.max(2,100*total/max)}%"><i style="height:${total?100*done/total:0}%"></i></span><small>${days[i]===today?'今':dayName(days[i])}</small></button>`).join('')}</div>
     <div class="chart-key"><i class="dot"></i>已完成<i class="dot dim"></i>未完成</div>`;
   $('#mobile').innerHTML=[['tasks','list','待办'],['left','calendar','月历'],['right','stats','统计']].map(([p,k,name])=>`<button data-action="page" data-value="${p}" aria-pressed="${p===page}">${svg(k,21)}${name}</button>`).join('');
+  renderTools(day,byDay);syncReminders();
   if(desktop) {
     const {done,total}=D.stats(byDay.get(today)||[]);
     desktop.updateCounts({done,total});
@@ -135,12 +142,13 @@ function render() {
 }
 function taskRow(t) {
   const c=state.categories.find(c=>c.id===t.cat);
-  const detail=t.time||t.notes||c;
+  const detail=t.time||t.notes||c||t.duration||t.remind||t.repeat;
   return `<article class="task ${t.done?'done':''}">
     <button class="toggle" data-action="toggle" data-value="${t.id}" role="checkbox" aria-checked="${t.done}" aria-label="${t.done?'取消完成':'标记完成'} ${esc(t.title)}"><span>${t.done?svg('check',14):''}</span></button>
     <button class="task-main" data-action="edit" data-value="${t.id}"><span>${esc(t.title)}</span>${detail?`<div class="meta">
-    ${t.time?`<span>${svg('clock',14)}${t.time}</span>`:''}${c?`<small style="--tag:${D.colors[c.color]}">${esc(c.name)}</small>`:''}${t.notes?svg('note',14):''}</div>`:''}</button>
-    ${iconBtn('star','star',t.important?'取消重要标记':'标记为重要',t.id,'star '+(t.important?'on':''))}
+    ${t.time?`<span>${svg('clock',14)}${t.time}</span>`:''}${c?`<small style="--tag:${D.colors[c.color]}">${esc(c.name)}</small>`:''}${t.duration?`<span>${t.duration} 分钟</span>`:''}${t.notes?svg('note',14):''}${t.repeat&&t.repeat!=='none'?svg('repeat',14):''}${t.remind?svg('bell',14):''}${clashes.has(t.id)?'<span class="collision">时间冲突</span>':''}</div>`:''}</button>
+    ${t.subtasks?.length?`<button class="steps" data-action="steps" data-value="${t.id}" title="更新步骤进度">${svg('list',14)}${t.subtasks.filter(s=>s.done).length}/${t.subtasks.length}</button>`:''}
+    ${iconBtn('star' ,'star',t.important?'取消重要标记':'标记为重要',t.id,'star '+(t.important?'on':''))}
   </article>`;
 }
 function emptyState(n) {
@@ -167,25 +175,60 @@ function confirmAction(title,desc,ok,fn) {
   modal(title,`<p class="description">${esc(desc)}</p>${footer(ok,'',true)}`,()=>{dialog.close();fn();});
   dialog.querySelector('.secondary').focus();
 }
-function editTask(task) {
-  const t=task||{date:selected,title:'',time:'',notes:'',cat,important:false,done:false};
+function editTask(task,dateOverride) {
+  const t=task||{date:dateOverride||selected,title:'',time:'',notes:'',cat,important:false,done:false};
+  const repeat=t.repeat||'none';
+  const leads=[[0,'准时'],[5,'提前 5 分钟'],[10,'提前 10 分钟'],[15,'提前 15 分钟'],[30,'提前 30 分钟'],[60,'提前 1 小时'],[1440,'提前 1 天']];
   modal(task?'编辑待办':'新建待办',`
     <label>待办事项<input name="title" required maxlength="150" placeholder="准备做什么？" autocomplete="off" autofocus value="${esc(t.title)}"></label>
     <div class="form-pair"><label>日期<input type="date" required name="date" min="1000-01-01" max="9999-12-31" value="${t.date}"></label>
       <label>时间 <small>选填</small><input type="time" name="time" value="${t.time}"></label></div>
-    <div class="form-pair"><label>清单<select name="cat"><option value="">无分类</option>${state.categories.map(c=>`<option value="${c.id}" ${t.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
-      <label class="important"><input type="checkbox" name="important" ${t.important?'checked':''}>标记为重要</label></div>
-    <label>备注<textarea name="notes" rows="3" maxlength="2000" placeholder="添加补充信息">${esc(t.notes)}</textarea></label>
-    ${footer(task?'保存':'添加待办',task?iconBtn('trash','delete','删除待办',t.id,'remove'):'')}`,fd=>{
-      const title=fd.get('title').trim(),date=fd.get('date');
+    <div class="form-pair"><label>预计时长（分钟）<input type="number" required name="duration" min="1" max="1440" value="${t.duration||30}"></label>
+      <label>清单<select name="cat"><option value="">无分类</option>${state.categories.map(c=>`<option value="${c.id}" ${t.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label></div>
+    <p class="collision" id="overlap" hidden></p>
+    <div class="form-pair"><label>重复<select name="repeat">${Object.entries(P.repeats).map(([id,label])=>`<option value="${id}" ${id===repeat?'selected':''}>${label}</option>`).join('')}</select></label>
+      <label>提醒<select name="lead"><option value="">不提醒</option>${leads.map(([n,label])=>`<option value="${n}" ${t.remind&&n===(t.lead||0)?'selected':''}>${label}</option>`).join('')}</select></label></div>
+    <p id="frequency" hidden>勾选完成后自动生成下一次，子任务进度归零。</p>
+    <p id="notifyNote" hidden>${desktop?'请保持应用在托盘或菜单栏运行，并允许系统通知。':window.zakAndroid?'Android 省电模式可能会延迟提醒。':'网页需要保持打开，后台休眠时提醒可能延迟。'}</p>
+    <label class="important"><input type="checkbox" name="important" ${t.important?'checked':''}>标记为重要</label>
+    <details class="more" ${t.subtasks?.length||t.notes?'open':''}><summary>子任务与备注${t.subtasks?.length?` · ${t.subtasks.length} 个步骤`:''}</summary>
+      <label>子任务 <small>每行一步，最多 100 步</small><textarea name="steps" rows="3" placeholder="查资料&#10;写提纲">${esc((t.subtasks||[]).map(s=>s.title).join('\n'))}</textarea></label>
+      <label>备注<textarea name="notes" rows="2" maxlength="2000" placeholder="添加补充信息">${esc(t.notes)}</textarea></label>
+    </details>
+    ${footer(task?'保存':'添加待办',task?iconBtn('trash','delete','删除待办',t.id,'remove')+`<button class="link duplicate" type="button" data-action="duplicate" data-value="${t.id}" title="按原记录复制，关闭提醒和重复">复制到次日</button>`:'')}`,fd=>{
+      const title=fd.get('title').trim(),date=fd.get('date'),time=fd.get('time'),lead=fd.get('lead'),r=fd.get('repeat');
       if(!title)return error('请填写待办事项');
       if(!D.validDate(date))return error('请选择有效日期');
-      const entry={id:t.id||D.id(),title,date,time:fd.get('time'),cat:fd.get('cat'),notes:fd.get('notes').trim(),important:fd.has('important'),done:t.done};
+      if(lead!==''&&!time)return error('如需提醒，请先填写时间');
+      if(lead!==''&&!t.done&&(!t.remind||date!==t.date||time!==t.time||+lead!==(t.lead||0))&&new Date(date+'T'+time).getTime()-Number(lead)*60000<=Date.now())return error('提醒时刻已过，请更换日期、时间或关闭提醒');
+      const previous=[...(t.subtasks||[])];
+      const steps=fd.get('steps').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+      if(steps.length>100||steps.some(s=>s.length>150))return error('最多 100 个步骤，每行最多 150 字');
+      const subtasks=steps.map(title=>{
+        const i=previous.findIndex(s=>s.title===title);
+        return {title,done:i>-1?previous.splice(i,1)[0].done:false};
+      });
+      const entry={id:t.id||D.id(),title,date,time,cat:fd.get('cat'),notes:fd.get('notes').trim(),important:fd.has('important'),
+        done:t.done,repeat:r,duration:Number(fd.get('duration')),subtasks,remind:lead!=='',lead:Number(lead)};
+      if(t.nextId)entry.nextId=t.nextId;
+      if(t.anchor&&date===t.date&&r===repeat)entry.anchor=t.anchor;
+      if(entry.remind&&!t.remind)requestReminders();
       if(task)state.tasks=state.tasks.map(item=>item.id===t.id?entry:item);
       else state.tasks.unshift(entry);
       if(cat&&cat!==entry.cat)cat='';
-      dialog.close(); go(date); persist(); toast(task?'已保存修改':'已添加待办');
+      dialog.close();go(date);persist();toast(task?'已保存修改':'已添加待办');
     });
+  const form=dialog.querySelector('form');
+  const update=()=>{
+    const fd=new FormData(form);
+    $('#frequency').hidden=fd.get('repeat')==='none';
+    $('#notifyNote').hidden=fd.get('lead')==='';
+    const test={id:t.id||'new',date:fd.get('date'),time:fd.get('time'),duration:+fd.get('duration'),done:t.done};
+    const conflicts=state.tasks.filter(x=>x!==t&&x.time&&test.time&&!x.done&&P.conflicts([x,test]).size);
+    $('#overlap').hidden=!conflicts.length;
+    $('#overlap').textContent=conflicts.length?`与「${conflicts[0].title}」${conflicts.length>1?'等 '+conflicts.length+' 项':''}时间重叠，仍可保存。`:'';
+  };
+  form.addEventListener('change',update);update();
 }
 function editCategory(c) {
   const current=c?c.color:state.categories.length%D.colors.length;
@@ -206,7 +249,7 @@ function search() {
   const input=dialog.querySelector('input');
   input.oninput=()=>{
     const q=input.value.trim().toLowerCase();
-    const matches=state.tasks.filter(t=>[t.title,t.notes,state.categories.find(c=>c.id===t.cat)?.name||''].some(s=>s.toLowerCase().includes(q)))
+    const matches=state.tasks.filter(t=>[t.title,t.notes,...(t.subtasks||[]).map(s=>s.title),state.categories.find(c=>c.id===t.cat)?.name||''].some(s=>s.toLowerCase().includes(q)))
       .sort((a,b)=>Number(b.date===today)-Number(a.date===today)||b.date.localeCompare(a.date));
     const results=$('#results');
     results.innerHTML=matches.length?`<p>${q?'找到':'共'} ${matches.length} 项</p>`:'<p>没有找到待办</p>';
@@ -229,16 +272,22 @@ async function settings() {
   const opts=desktop?await desktop.getSettings():null;
   modal('设置',`${opts?`<h3>桌面快捷操作</h3>
     <div class="setting-row"><span>显示或隐藏窗口</span><kbd>${esc(opts.shortcut)}</kbd></div>
+    ${opts.captureShortcut?`<div class="setting-row"><span>快速添加</span><kbd>${esc(opts.captureShortcut)}</kbd></div>${opts.captureRegistered?'':'<p>快速添加快捷键注册失败，仍可点击 AI 助手。</p>'}`:''}
     ${opts.registered?'':'<p class="danger-text">快捷键已被占用，可使用悬浮球或托盘图标。</p>'}
     <label class="setting-row">显示悬浮球<input id="ball" type="checkbox" ${opts.ball?'checked':''}></label>
     <p>关闭主窗口后继续在后台运行。右键单击悬浮球或托盘图标可退出。</p>`:''}
-    <h3>数据与备份</h3><p>日程只保存在当前设备上。换设备或卸载应用前，请先导出 JSON 文件，在另一台设备上导入。</p>
+    <h3>AI 助手</h3><p>本地识别、排程与复盘无需联网。在线 AI 只在你主动使用时发送相关内容。密钥仅保留在当前会话中。</p>
+    <button class="link" type="button" data-action="ai" data-value="settings">配置模型服务</button>
+    <h3>数据与备份</h3><p>JSON 备份包含清单、待办和最近删除的事项，不含专注历史与模型密钥。换设备或卸载应用前，请先导出 JSON 文件，在另一台设备上导入。</p>
     <div class="data-actions"><button class="secondary" type="button" data-action="export">${svg('download')}导出备份</button><button class="secondary" type="button" data-action="import">${svg('upload')}导入备份</button></div>
     ${state.tasks.some(t=>t.sample)?'<button type="button" class="link" data-action="clear-sample">移除示例日程</button>':''}
+    <button class="link" type="button" data-action="calendar-export">${svg('calendar',16)}导出未完成日程（.ics）</button>
+    <div class="setting-row"><button class="link" type="button" data-action="trash">最近删除（${state.trash?.length||0}）</button></div>
     <h3>快捷键</h3>
+    <div class="setting-row">AI 助手 / 周计划 / 专注<kbd>A / W / F</kbd></div>
     <div class="setting-row">新建待办<kbd>N</kbd></div><div class="setting-row">搜索待办<kbd>${mac?'⌘':'Ctrl'} + K</kbd></div>
     <div class="setting-row">回到今天<kbd>T</kbd></div><div class="setting-row">前一天 / 后一天<kbd>← / →</kbd></div>
-    <p class="version">Zak Daily　v1.0.0</p>`);
+    <p class="version">Zak Daily　v1.1.0</p>`);
   if(opts) $('#ball').onchange=async(e)=>{
     const box=e.target;
     try { box.checked=(await desktop.setBall(box.checked)).ball; }
@@ -269,8 +318,32 @@ $('#upload').onchange=async e=>{
 };
 function handle(action,val) {
   const t=state.tasks.find(t=>t.id===val), c=state.categories.find(c=>c.id===val);
-  if(readOnly&&['new','edit','star','toggle','category','demo'].includes(action))return settings();
+  if(readOnly&&['new','day-new','edit','star','toggle','category','demo','steps','overdue','ai'].includes(action))return settings();
   switch(action) {
+    case 'weekly':showBoard=!showBoard;render();window.scrollTo(0,0);return;
+    case 'step-week':case 'week-today':{
+      const date=action==='week-today'?today:D.shift(selected,Number(val));
+      if(D.validDate(date)){selected=date;month=D.monthStart(date);render();}return;
+    }
+    case 'calendar-export':return exportCalendar();
+    case 'ai':return ai(val);
+    case 'focus':return window.ZakFocus.open();
+    case 'overdue':return overdue();
+    case 'trash':return trash();
+    case 'restore':return restore(+val);
+    case 'empty-trash':return confirmAction('清空最近删除','清空后无法还原这些待办，确认继续吗？','永久清空',()=>{state.trash=[];persist();toast('已清空最近删除');});
+    case 'duplicate':{
+      if(!t)return;
+      const date=D.shift(t.date,1);
+      if(!D.validDate(date))return error('日期超出允许范围');
+      const copy={...t,id:D.id(),date,done:false,remind:false,lead:0,repeat:'none',subtasks:(t.subtasks||[]).map(s=>({...s,done:false}))};
+      delete copy.nextId;delete copy.anchor;delete copy.sample;
+      const original=copyState();
+      state.tasks.unshift(copy);dialog.close();cat='';go(date);resetWithUndo(original,'已复制到 '+short(date));return;
+    }
+    case 'steps':return subtasks(t);
+    case 'day-new':return editTask(null,val);
+    case 'conflicts':return listConflicts();
     case 'today': cat='';return go(today);
     case 'date':return go(val);
     case 'month':{
@@ -284,22 +357,25 @@ function handle(action,val) {
     case 'collapse':collapsed=!collapsed;return render();
     case 'toggle':case 'star':
       if(!t)return;
-      if(action==='toggle')t.done=!t.done; else t.important=!t.important;
-      persist();
+      if(action==='toggle')toggleTask(t);else {t.important=!t.important;persist();}
       document.querySelector(`[data-action="${action}"][data-value="${val}"]`)?.focus({preventScroll:true});
       return;
     case 'new':return editTask();
     case 'edit':if(t)editTask(t);return;
     case 'delete': {
       if(!t)return;
-      const index=state.tasks.indexOf(t);state.tasks.splice(index,1);dialog.close();persist();
-      return toast('已删除待办',()=>{if(!state.categories.some(c=>c.id===t.cat))t.cat='';state.tasks.splice(index,0,t);persist();});
+      state.tasks.splice(state.tasks.indexOf(t),1);
+      dialog.close();
+      if(t.sample){persist();return toast('已删除示例',()=>{if(!state.categories.some(c=>c.id===t.cat))t.cat='';state.tasks.unshift(t);persist();});}
+      state.trash=[{task:t,deletedAt:Date.now()},...(state.trash||[])].slice(0,500);
+      persist();
+      return toast('已移到最近删除',()=>restore(state.trash?.findIndex(row=>row.task.id===t.id)));
     }
     case 'undo':$('#toast').hidden=true;undo?.();undo=null;return;
     case 'category':return editCategory(c);
     case 'delete-category':return confirmAction('删除清单',`删除「${c.name}」后，其中的待办将保留在全部待办中。`,'删除清单',()=>{
       state.categories=state.categories.filter(x=>x!==c);
-      state.tasks.forEach(item=>{if(item.cat===val)item.cat='';});persist();
+      [...state.tasks,...(state.trash||[]).map(row=>row.task)].forEach(item=>{if(item.cat===val)item.cat='';});persist();
     });
     case 'close':return dialog.close();
     case 'settings':return settings();
@@ -326,7 +402,7 @@ function handle(action,val) {
 }
 document.addEventListener('click',e=>{
   const btn=e.target.closest('button[data-action]');
-  if(btn)handle(btn.dataset.action,btn.dataset.value);
+  if(btn&&!btn.closest('#aiDialog,#focusDialog,#focusMini'))handle(btn.dataset.action,btn.dataset.value);
 });
 document.addEventListener('change',e=>{ if(e.target.id==='sort'){sort=e.target.value;render();} });
 dialog.addEventListener('click',e=>{
@@ -336,15 +412,21 @@ dialog.addEventListener('click',e=>{
   }
 });
 document.addEventListener('keydown',e=>{
-  if(dialog.open||e.isComposing||e.altKey||e.target.matches('select,input,textarea'))return;
+  if(inDialog()||e.isComposing||e.altKey||e.target.matches('select,input,textarea'))return;
   const k=e.key.toLowerCase();
   if(e.metaKey||e.ctrlKey){if(k==='k'){e.preventDefault(); search();}return;}
+  if(k==='a'){e.preventDefault();handle('ai','capture');}
+  if(k==='w')handle('weekly');
+  if(k==='f')handle('focus');
   if(k==='n'){e.preventDefault();handle('new');}
   if(k==='t')handle('today');
   if(k==='arrowleft'||k==='arrowright'){e.preventDefault();go(D.shift(selected,k==='arrowright'?1:-1));}
 });
 window.zakHandleBack=()=>{
+  if($('#aiDialog')?.open){window.ZakAI.close();return true;}
+  if($('#focusDialog')?.open){$('#focusDialog').close();return true;}
   if(dialog.open){dialog.close();return true;}
+  if(showBoard){showBoard=false;render();return true;}
   if(page!=='tasks'){navigate('tasks');return true;}
   if(cat||filter!=='all'){cat='';filter='all';render();return true;}
   return false;
@@ -352,14 +434,219 @@ window.zakHandleBack=()=>{
 function checkDay() {
   const now=todayKey();
   if(now===today)return;
-  if(selected===today&&!dialog.open){selected=now;month=D.monthStart(now);}
+  if(state.trash)state.trash=state.trash.filter(row=>Date.now()-row.deletedAt<30*86400000);
+  if(selected===today&&!inDialog()){selected=now;month=D.monthStart(now);}
   today=now;render();
 }
 window.addEventListener('storage',e=>{
   if(e.key!==key)return;
+  if($('#aiDialog')?.open)window.ZakAI.close();
   if(dialog.open){dialog.close();toast('其他窗口已更新日程，请重新打开编辑');}
   undo=null;readOnly=false;state=read();render();
 });
+const P=window.ZakPlanner;
+const fmtMinutes=n=>n>=60?`${Math.floor(n/60)} 小时${n%60?' '+(n%60)+' 分钟':''}`:n+' 分钟';
+let showBoard=false,clashes=new Set(),reminderSignature='',lastChecked=Date.now();
+const inDialog=()=>!!document.querySelector('dialog[open]');
+const copyState=()=>JSON.parse(JSON.stringify(state));
+const resetWithUndo=(snapshot,msg)=>{
+  persist();
+  const applied=JSON.stringify(state);
+  toast(msg,()=>{
+    if(JSON.stringify(state)!==applied)return toast('待办已变化，已保留新内容');
+    state=snapshot;persist();toast('已撤销');
+  });
+};
+function toggleTask(t){
+  if(!t||readOnly)return;
+  const next=P.toggle(state,t);
+  persist();
+  if(next)toast(`已安排下次 · ${short(next.date)}`);
+}
+function relocate(id,date){
+  const t=state.tasks.find(item=>item.id===id);
+  if(readOnly||!t||!D.validDate(date)||t.date===date)return;
+  const before=copyState();
+  t.date=date;delete t.anchor;
+  resetWithUndo(before,`已移至 ${short(date)}${P.conflicts(state.tasks).has(id)?'，请留意时间冲突':''}`);
+}
+function ai(mode='capture'){
+  if(readOnly)return settings();
+  if(dialog.open)dialog.close();
+  window.ZakAI.open({mode,today,selected,state:{tasks:state.tasks,categories:state.categories},apply:plan=>{
+    let updated;
+    try{updated=P.applyPlan(state,plan);}catch(e){window.alert(e.message);return false;}
+    const original=copyState();
+    state=updated;
+    const n=plan.create?.length||0,m=plan.reschedule?.length||0;
+    const first=plan.create?.[0]?.date||selected;
+    cat='';go(first);
+    resetWithUndo(original,`${n?`已添加 ${n} 项待办`:''}${m?`已安排 ${m} 项待办`:''}`);
+    return true;
+  }});
+}
+function overdue(){
+  const backlog=state.tasks.filter(t=>!t.done&&t.date<today).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!backlog.length)return toast('没有逾期的待办');
+  modal('处理逾期待办',`<p>选择需要继续的事项。顺延会保留时长和子任务，清空原来的时间和提醒，方便重新排程。</p>
+    <div class="line"><button type="button" class="link" id="selectAll">全选</button><span>共 ${backlog.length} 项</span></div>
+    <div class="backlog">${backlog.map(t=>`<label><input type="checkbox" name="pick" value="${t.id}"><span>${esc(t.title)}<small>${t.date}　${t.time}</small></span></label>`).join('')}</div>
+    <label>移到<input required type="date" name="date" min="${today}" max="9999-12-31" value="${today}"></label>
+    ${footer('顺延所选')}`,fd=>{
+      const picks=new Set(fd.getAll('pick')),date=fd.get('date');
+      if(!picks.size)return error('请先选择至少一项');
+      if(!D.validDate(date)||date<today)return error('请选择今天或以后的日期');
+      const snapshot=copyState();
+      backlog.filter(t=>picks.has(t.id)).forEach(t=>{t.date=date;t.time='';t.remind=false;t.lead=0;delete t.anchor;});
+      dialog.close();cat='';go(date);resetWithUndo(snapshot,`已顺延 ${picks.size} 项，点击「智能排程」安排时间`);
+    });
+  $('#selectAll').onclick=e=>{
+    const boxes=[...dialog.querySelectorAll('[name=pick]')], checked=!boxes.every(b=>b.checked);
+    boxes.forEach(b=>b.checked=checked);e.target.textContent=checked?'取消全选':'全选';
+  };
+}
+function renderTools(day,byDay){
+  const pending=state.tasks.filter(t=>!t.done&&t.date<today).length;
+  const tools=$('#tools');
+  tools.innerHTML=`<button data-action="weekly" aria-pressed="${showBoard}" title="日程与周计划切换">${svg('calendar')}<span>${showBoard?'日程':'周计划'}</span></button>
+    <button class="magic" data-action="ai" data-value="capture">${svg('spark')}AI 助手</button>`;
+  const left=day.filter(t=>!t.done),n=left.filter(t=>clashes.has(t.id)).length;
+  const total=left.reduce((sum,t)=>sum+(t.duration||30),0);
+  const insight=`<div class="workflow"><button data-action="ai" data-value="plan" title="按时长和空档安排未定时待办">${svg('spark',16)}智能排程</button>
+    <button data-action="ai" data-value="review">${svg('stats',15)}每日复盘</button>
+    <button data-action="focus">${svg('timer',16)}专注</button></div>
+    ${pending?`<button class="past" data-action="overdue">${svg('clock',15)}有 ${pending} 项逾期待办<span>批量处理 ${svg('right',14)}</span></button>`:''}`;
+  $('#tasks .title').insertAdjacentHTML('afterend',insight);
+  $('#summary').insertAdjacentHTML('beforeend',`<div class="workload">剩余预计用时<b>${fmtMinutes(total)}</b></div>${n?`<button class="link collision" data-action="conflicts">${n} 项时间冲突 · 查看</button>`:''}`);
+  document.body.classList.toggle('board-open',showBoard);
+  const board=$('#board');
+  board.hidden=!showBoard;
+  if(!showBoard){board.innerHTML='';return;}
+  const monday=D.monday(selected),sunday=D.shift(monday,6);
+  const days=Array.from({length:7},(_,i)=>D.shift(monday,i));
+  const week=days.flatMap(d=>byDay.get(d)||[]);
+  const stats=D.stats(week);
+  board.innerHTML=`<div class="line board-header"><h2>周计划</h2>
+    <div class="arrows">${iconBtn('left','step-week','上一周','-7')}<button class="now" data-action="week-today">本周</button>${iconBtn('right','step-week','下一周','7')}</div>
+    <button class="secondary" data-action="weekly">返回日程</button></div>
+    <div class="week-data">${short(monday)} – ${short(sunday)}　已完成 ${stats.done} / ${stats.total} 项　剩余约 ${fmtMinutes(week.filter(t=>!t.done).reduce((n,t)=>n+(t.duration||30),0))}</div>
+    <div class="columns">${days.map(date=>{
+      const items=D.order(byDay.get(date)||[],sort);
+      return `<div class="column ${today===date?'current':''}" data-drop="${date}">
+        <button data-action="date" data-value="${date}">${date===today?'今天':'周'+dayName(date)} <span>${date.slice(5).replace('-','/')}</span></button>
+        ${items.map(t=>`<button class="tile ${t.done?'finished':''}" draggable="true" data-action="edit" data-value="${t.id}">
+          <small>${t.done?'✓ ':t.important?'★ ':''}${t.time||'待安排'} · ${t.duration||30} 分</small><span>${esc(t.title)}</span>
+          ${clashes.has(t.id)?'<small class="collision">时间冲突</small>':''}</button>`).join('')}
+        <button class="quick" data-action="day-new" data-value="${date}">${svg('plus',16)}添加</button>
+      </div>`;
+    }).join('')}</div>
+    <p>点击日期打开当天清单。可在电脑上拖动待办调整日期，或点开待办修改时间。</p>`;
+}
+let dragged='';
+$('#board').addEventListener('dragstart',e=>{
+  const tile=e.target.closest('.tile');if(!tile)return;
+  dragged=tile.dataset.value;e.dataTransfer.setData('text/plain',dragged);e.dataTransfer.effectAllowed='move';
+});
+function resetDrag(){document.querySelectorAll('.column.target').forEach(c=>c.classList.remove('target'));}
+$('#board').addEventListener('dragover',e=>{
+  const col=e.target.closest('.column');
+  if(!dragged||!col)return;
+  e.preventDefault();resetDrag();col.classList.add('target');
+});
+$('#board').addEventListener('dragend',()=>{resetDrag();dragged='';});
+$('#board').addEventListener('drop',e=>{
+  e.preventDefault();
+  const col=e.target.closest('.column');
+  if(dragged&&col)relocate(dragged,col.dataset.drop);
+  resetDrag();dragged='';
+});
+function trash(){
+  const items=state.trash||[];
+  modal('最近删除',`<p>保留最近 30 天删除的待办，最多 500 项。还原时会保留日期、步骤和备注。</p>
+    <div class="trash-items">${items.map(({task,deletedAt},i)=>`<div><span>${esc(task.title)}<small>原日期 ${task.date} · ${D.format(new Date(deletedAt))} 删除</small></span>
+      <button type="button" data-action="restore" data-value="${i}" class="link">还原</button></div>`).join('')||'<p>最近没有删除的待办。</p>'}</div>
+    ${items.length?'<button class="secondary danger-text" type="button" data-action="empty-trash">清空最近删除</button>':''}`);
+}
+function restore(i){
+  const item=state.trash?.[i];
+  if(!item)return;
+  state.trash.splice(i,1);
+  const t=item.task;
+  if(!state.categories.some(c=>c.id===t.cat))t.cat='';
+  if(state.tasks.some(x=>x.id===t.id))t.id=D.id();
+  state.tasks.unshift(t);
+  dialog.close();cat='';go(t.date);persist();toast('已还原到 '+short(t.date));
+}
+
+function listConflicts(){
+  const items=state.tasks.filter(t=>clashes.has(t.id)&&t.date===selected);
+  modal('时间冲突',`<p>以下事项与其他安排重叠，点击标题可以调整时间或时长。</p><div id="results">${D.order(items,'time').map(t=>`<button type="button" data-action="edit" data-value="${t.id}">${esc(t.title)}<small>${t.time} · ${fmtMinutes(t.duration||30)}</small></button>`).join('')}</div>`);
+}
+function subtasks(t){
+  if(!t?.subtasks?.length)return;
+  modal('完成步骤',`<h3 class="overflow-text">${esc(t.title)}</h3><div class="backlog">
+    ${t.subtasks.map((s,i)=>`<label><input type="checkbox" name="step" value="${i}" ${s.done?'checked':''}><span>${esc(s.title)}</span></label>`).join('')}</div>
+    ${!t.done?'<label class="setting-row">同时完成这条待办<input type="checkbox" name="finish"></label>':''}
+    ${footer('保存进度')}`,fd=>{
+      const done=new Set(fd.getAll('step'));
+      t.subtasks.forEach((s,i)=>s.done=done.has(String(i)));
+      dialog.close();if(!t.done&&fd.has('finish'))toggleTask(t);else persist();
+    });
+}
+function exportCalendar(){
+  const tasks=state.tasks.filter(t=>!t.done);
+  if(!tasks.length)return error('没有未完成的待办可导出');
+  const content=P.ics(tasks),filename='zak-daily-'+today+'.ics';
+  if(window.zakAndroid?.exportIcs)return window.zakAndroid.exportIcs(filename,content);
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([content],{type:'text/calendar;charset=utf-8'}));
+  link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+async function requestReminders(){
+  if(window.zakAndroid?.requestReminders){window.zakAndroid.requestReminders();return;}
+  if(desktop?.requestReminders){
+    if(!(await desktop.requestReminders()))warn('系统暂不支持通知，仍会保存日程。');
+    return;
+  }
+  try{
+    const allowed='Notification' in window&&await Notification.requestPermission()==='granted';
+    if(!allowed)warn('未获得系统通知权限。网页版仅在页面运行时提供站内提醒。');
+  }catch{warn('当前浏览器无法发出系统通知，仍可使用站内提醒。');}
+}
+window.zakRemindersResult=allowed=>{if(!allowed)warn('请在系统设置中允许 Zak Daily 发送通知。');};
+function syncReminders(){
+  const list=P.reminders(state.tasks),signature=JSON.stringify(list);
+  if(signature===reminderSignature||readOnly)return;
+  reminderSignature=signature;
+  try{
+    if(desktop?.setReminders)desktop.setReminders(list).catch(()=>{reminderSignature='';warn('提醒计划未能更新，请检查系统通知设置。');});
+    else if(window.zakAndroid?.setReminders)window.zakAndroid.setReminders(signature);
+  }catch{reminderSignature='';warn('无法更新提醒计划，请检查系统权限。');}
+}
+function browserTick(){
+  const now=Date.now(),from=lastChecked;lastChecked=now;
+  if(desktop||window.zakAndroid||readOnly)return;
+  const due=P.reminders(state.tasks,now).filter(t=>t.at>from&&t.at<=now);
+  for(const item of due){
+    toast('提醒 · '+item.title);
+    if('Notification' in window&&Notification.permission==='granted'){
+      try{const n=new Notification('Zak Daily',{body:item.title,tag:item.id});n.onclick=()=>{window.focus();handle('locate',item.id);};}catch{/* Keep in-page reminder. */}
+    }
+  }
+}
+function startIntegrations(){
+  window.ZakFocus?.init({getState:()=>state,getSelected:()=>selected,onComplete:id=>{
+    const task=state.tasks.find(t=>t.id===id);
+    if(!task||task.done||readOnly)return false;
+    toggleTask(task);return true;
+  }});
+  desktop?.onReminderClick?.(id=>{if(!inDialog())handle('locate',id);});
+  desktop?.onCapture?.(()=>{if(!inDialog())ai();});
+  setInterval(browserTick,10000);
+  window.addEventListener('focus',browserTick);
+}
+
+startIntegrations();
 window.addEventListener('focus',checkDay);
 setInterval(checkDay,30000);
 render();

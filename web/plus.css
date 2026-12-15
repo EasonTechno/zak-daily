@@ -1,0 +1,95 @@
+/* Quick actions and the weekly planning board */
+#tools,.workflow,.past span,.workload,.steps,.board-header,.week-data{display:flex;align-items:center}
+#tools{gap:8px}
+#tools button{height:37px;border-radius:10px;color:#476457;padding:0 12px;font-weight:550}
+#tools .magic{background:linear-gradient(120deg,#e1f3e9,#e4f5f1);color:#12694f}
+#tools button:hover,#tools [aria-pressed=true]{color:#086047;background:#e5f6ef}
+.workflow{margin:17px 0 0;gap:18px;flex-wrap:wrap}
+.workflow button{font-size:13px;color:#527368;font-weight:500;gap:5px;min-height:28px}
+.workflow button:first-child{color:#11775d}
+.workflow button:hover,.steps:hover{color:#145242}
+#tasks .filters{margin-top:10px}
+.past{margin-top:11px;width:100%;background:#fff6e7;color:#986123;padding:8px 11px;border-radius:9px;justify-content:flex-start;font-size:13px}
+.past span{margin-left:auto;gap:4px}
+.workload{justify-content:space-between;margin-top:11px;color:var(--gray);font-size:13px}
+.workload b{font-weight:550;color:var(--ink)}
+.collision,.meta span.collision{color:#b54b29}
+button.collision{margin-top:10px;font-size:13px}
+.steps{font-size:12px;padding:5px 7px;gap:5px;color:#147858;background:#edf8f2;white-space:nowrap;border-radius:7px}
+.task-main .meta{gap:5px 10px}
+.overflow-text,.backlog span{overflow-wrap:anywhere}
+#dialog .more{margin:10px 0 5px;color:#294f40;font-size:14px}
+#dialog .more>label{display:block;margin-top:12px}
+#dialog .more summary{cursor:pointer;font-weight:550;color:#3e6857}
+#dialog .important{justify-content:flex-start;margin-top:10px;height:32px}
+#dialog .backlog{max-height:38vh;overflow:auto;margin:10px auto}
+#dialog .backlog label{display:flex;padding:12px 6px;gap:12px;align-items:center;font-size:14px;margin:0;border-bottom:1px solid var(--line);cursor:pointer}
+#dialog .backlog input{flex-shrink:0}
+#dialog .backlog small{display:block;margin:4px 0 0}
+#dialog .backlog input[name=step]:checked+span{text-decoration:line-through;color:#788e85}
+body.board-open .layout,body.board-open #week{display:none!important}
+#board{margin-bottom:90px}
+#board h2{font-size:20px}
+.board-header{gap:18px;justify-content:flex-start}
+.board-header .secondary{margin-left:auto}
+#board .now{width:auto;padding:0 10px}
+.week-data{font-size:14px;color:var(--gray);margin:13px 0 20px}
+.columns{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.column{border-radius:13px;padding:9px;background:#f5f8f7;min-height:320px}
+.column>button:first-child{display:flex;justify-content:space-between;width:100%;font-weight:650;padding:7px 3px 14px;font-size:14px}
+.column>button:first-child span{font-size:12px;font-weight:500;color:var(--gray)}
+.column.current{background:#e5f5ed;color:#15684c}
+.column.target{outline:2px dashed var(--accent)}
+.tile{display:block;width:100%;background:#fff;padding:12px;margin-bottom:9px;text-align:left;border-radius:10px;box-shadow:0 1px 4px #2a584a0e;cursor:grab;overflow-wrap:anywhere}
+.tile small{display:block;margin:1px auto 5px}
+.tile.finished span{text-decoration:line-through;color:#93a19c}
+.tile:hover{background:#fbfffb;box-shadow:0 1px 8px #214f4221}
+.quick{border-radius:10px;color:#537468;font-size:13px;padding:9px;width:100%}
+.quick:hover{background:#e1f2e8}
+#board p{font-size:13px;color:var(--gray);margin-top:20px}
+#toast{max-width:calc(100vw - 22px);min-width:0;width:max-content;overflow-wrap:anywhere}
+#toast button{flex-shrink:0}
+@media(max-width:1050px){
+ .columns{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .column{min-height:200px}
+ #tools{gap:3px}#tools button{padding:0 8px}
+ .head{gap:10px}
+}
+@media(max-width:870px){.head .search{width:160px}.head .search kbd{display:none}}
+@media(max-width:760px){
+ #tools button:not(.magic){font-size:13px;padding:0 4px}
+ #tools button[data-action=focus]{display:none}
+ #tools button[data-action=weekly]{flex-direction:column;font-size:10px;gap:1px}
+ #tools .magic{font-size:13px;gap:5px;height:35px;padding:0 9px}
+ .head{gap:3px}.head .search{width:36px}
+ #tools{gap:9px}
+ .workflow{margin-top:12px;gap:10px 18px}
+ .workflow button,.past{font-size:12.5px}
+ .columns{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .column{min-height:140px}
+ .board-header{gap:6px}#board h2{font-size:17px}
+ .board-header .secondary{padding:0 10px;font-size:12px}
+ .week-data{font-size:13px}
+ .task-main .meta{gap:4px 7px}
+}
+@media(max-width:390px){
+ #tools .magic{padding:0 6px;font-size:12px}
+ #tools{gap:4px}
+ .head .brand{font-size:17px;gap:5px}
+ .brand img{width:28px;height:28px}
+ .head .search,.head .icon-btn{width:30px}
+ .workflow{gap:9px}
+ .workflow button{font-size:12px}
+ .board-header .arrows .icon-btn{width:28px}
+ #board{padding:13px}
+ .steps svg{display:none}
+}
+@media(max-width:350px){.head .brand img{display:none}.past{padding:7px 6px;font-size:12px}.workflow{justify-content:space-between}.workflow button{gap:3px}.board-header .secondary{padding:0 5px}}
+
+.trash-items{max-height:52vh;overflow:auto;margin-bottom:12px}
+.trash-items>div{display:flex;gap:14px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:13px 2px}
+.trash-items span{overflow-wrap:anywhere}
+.trash-items button{flex-shrink:0}
+.trash-items small{display:block;margin-top:5px}
+#dialog .duplicate{font-size:13px;white-space:nowrap}
+@media(max-width:390px){#dialog .bottom{gap:7px;flex-wrap:wrap}#dialog .bottom button{padding:0 10px}}
