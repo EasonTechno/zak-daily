@@ -7,3 +7,7 @@ dist/
 *.pem
 .env*
 *.apk
+native/target/
+mobile/.gradle/
+mobile/build/
+mobile/app/build/
